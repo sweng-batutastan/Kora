@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Kora önizleme</title>
+<!-- Kora'nın yazdığı kod burada, uygulamadan ayrı kapalı bir kutuda çalışır: internete çıkamaz, sohbetleri göremez. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:">
+</head>
+<body>
+<script>
+addEventListener("message", (e) => {
+  if (e.source !== parent || typeof e.data !== "string" || origin !== "null") return;
+  document.open(); document.write(e.data); document.close();
+}, { once: true });
+</script>
+</body>
+</html>
