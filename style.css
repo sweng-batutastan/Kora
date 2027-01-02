@@ -91,6 +91,9 @@ header h1 button{min-height:44px;font-weight:500}
 .links{display:flex;flex-wrap:wrap;column-gap:16px;margin-top:8px;font-size:14px;line-height:20px;color:var(--mid)}.links a{display:flex;align-items:center;min-height:44px;margin-block:-8px}.links{align-items:center}
 .ai ul ul,.ai ul ol,.ai ol ul,.ai ol ol{margin-top:4px}
 .ai blockquote{margin:0;padding-left:16px;color:var(--mid)}
+/* Formüller (KaTeX). Sığmayan uzun formül kendi içinde yana kayar */
+.tex{overflow-wrap:normal}.tex .katex{font-size:1.12em}.tex .text{min-height:0;color:inherit;font-weight:inherit}
+.tex.big{display:block;margin-block:10px;overflow-x:auto;overflow-y:hidden;padding-block:4px}.tex.big .katex-display{margin:0;width:max-content;min-width:100%}
 .ai hr{border:0;height:1px;background:var(--hair);margin-block:20px}
 .table{overflow-x:auto;margin-inline:-20px;padding-inline:20px}
 .ai table{border-collapse:collapse;font-size:15px;line-height:20px;overflow-wrap:normal}

@@ -222,7 +222,7 @@ async function request(messages, signal, onText, extra) {
   const send = async () => fetch(URL_BASE + "/functions/v1/chat", {
     method: "POST",
     headers: { "content-type": "application/json", apikey: KEY, authorization: "Bearer " + (await token()) },
-    body: JSON.stringify({ messages, uzunluk: load("length", "normal"), model: load("model", "odin"), gorsel: true, ...extra }),
+    body: JSON.stringify({ messages, uzunluk: load("length", "normal"), model: load("model", "odin"), gorsel: true, latex: true, ...extra }),
     signal,
   });
   let res = await send();
@@ -258,28 +258,84 @@ async function request(messages, signal, onText, extra) {
 }
 
 /* ---------- Metni güvenli biçimde gösterme (HTML çalıştırmaz) ---------- */
-// Yapay zekâ bazen formülleri LaTeX ile yazar. Basit olanları okunur hâle getirir: $x^2$ → x²
+// Formüller LaTeX ile gelir ve KaTeX ile çizilir. Kopyalarken, sesli okurken ve KaTeX yüklenene kadar düz yazıya çevrilir: $x^2$ → x²
 const SIGNS = { times: "×", cdot: "·", div: "÷", pm: "±", leq: "≤", le: "≤", geq: "≥", ge: "≥", neq: "≠", ne: "≠", approx: "≈", infty: "∞", pi: "π", alpha: "α", beta: "β", gamma: "γ", theta: "θ", lambda: "λ", mu: "μ", sigma: "σ", omega: "ω", Omega: "Ω", phi: "φ", rho: "ρ", epsilon: "ε", Delta: "Δ", delta: "δ", Sigma: "Σ", sum: "∑", int: "∫", to: "→", rightarrow: "→", Rightarrow: "⇒", circ: "°", degree: "°", ldots: "…", dots: "…", in: "∈", cup: "∪", cap: "∩", quad: " ", qquad: " " };
 const UP = { 0: "⁰", 1: "¹", 2: "²", 3: "³", 4: "⁴", 5: "⁵", 6: "⁶", 7: "⁷", 8: "⁸", 9: "⁹", "+": "⁺", "-": "⁻", n: "ⁿ", x: "ˣ", "(": "⁽", ")": "⁾" }, LOW = { 0: "₀", 1: "₁", 2: "₂", 3: "₃", 4: "₄", 5: "₅", 6: "₆", 7: "₇", 8: "₈", 9: "₉", "+": "₊", "-": "₋", n: "ₙ", x: "ₓ", i: "ᵢ" };
 const small = (map, mark) => (_, a, b) => { const t = a ?? b; return [...t].every((c) => own(map, c)) ? [...t].map((c) => map[c]).join("") : mark + (t.length > 1 ? `(${t})` : t); };
 const wrap = (t) => (/^[\p{L}\p{N}.,]+$/u.test(t) ? t : `(${t})`);
 function formula(t) {
-  for (let i = 0; i < 4; i++) t = t.replace(/\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, (_, a, b) => `${wrap(a)}/${wrap(b)}`).replace(/\\sqrt\s*\{([^{}]*)\}/g, (_, a) => "√" + wrap(a)).replace(/\\(?:text|mathrm|mathbf|operatorname)\s*\{([^{}]*)\}/g, "$1");
+  if (t.includes("\\begin")) return t; // matris gibi düz yazıya sığmayanlar LaTeX olarak kalır
+  t = t.replace(/([\^_])\{(\w)\}/g, "$1$2");
+  for (let i = 0; i < 4; i++) t = t.replace(/\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, (_, a, b) => `${wrap(a)}/${wrap(b)}`).replace(/\\sqrt\s*\{([^{}]*)\}/g, (_, a) => "√" + wrap(a)).replace(/\\(?:text|mathrm|mathbf|operatorname|ce)\s*\{([^{}]*)\}/g, "$1");
   return t.replace(/\^\{?\\circ\}?/g, "°").replace(/\\(?:left|right)\b/g, "").replace(/\\([A-Za-z]+)/g, (_, w) => (own(SIGNS, w) ? SIGNS[w] : w)).replace(/\\[,;:! ]/g, " ")
     .replace(/\^(?:\{([^{}]*)\}|(\S))/g, small(UP, "^")).replace(/_(?:\{([^{}]*)\}|(\S))/g, small(LOW, "_")).replace(/\\([{}%$])/g, "$1").trim();
 }
-// Para tutarı ("$5 ve $10") formül sanılmasın diye tek $ içinde LaTeX işareti ya da harfli bir işlem aranır
-const maths = (t) => (/[$\\]/.test(t) ? t.replace(/(```[\s\S]*?(?:```|$)|`[^`\n]*`)|\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|\$(?! )([^$\n]+?)(?<! )\$(?!\d)/g, (all, code, a, b, c, d) => {
+// Metindeki her formül için fn(latex, ayrı satırda mı) çağırır, kod kutularına dokunmaz
+const MATH = /(```[\s\S]*?(?:```|$)|`[^`\n]*`)|\\\$|\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|(\\begin\{(equation|align|aligned|alignat|gather|split|cases|array|[bpvBV]?matrix)\*?\}[\s\S]*?\\end\{\6\*?\})|\$(?!\s)((?:\\.|[^$\n\\])+?)(?<!\s)\$(?!\d)/g;
+// Para tutarı ("$5 ve 10$") formül sanılmasın: içinde LaTeX işareti yoksa ve düz sözcük varsa formül değildir
+const isMath = (t) => /[\\^_=]/.test(t) || !/\s/.test(t) || !/(?:^|[^\p{L}])\p{L}{2,}/u.test(t) || /^[^\d].*[-+*/<>]/.test(t);
+const eachMath = (t, fn) => (/[$\\]/.test(t) ? t.replace(MATH, (all, code, a, b, c, env, _, d) => {
   if (code) return code;
-  if (d != null) return /[\\^_=]|^[A-Za-z]$|^[A-Za-z0-9]+\s*[-+*/<>]/.test(d) ? formula(d) : all;
-  return formula(a ?? b ?? c);
+  if (all === "\\$") return "$";
+  if (d != null) return isMath(d) ? fn(d, false, all) : all;
+  return c != null ? fn(c, false, all) : fn(a ?? b ?? env, true, all);
 }) : t);
+const maths = (t) => eachMath(t, (tex, _, all) => (tex.includes("\\begin") ? all : formula(tex)));
+
+// KaTeX ilk formülde yüklenir, sonra bekleyen formüller yerinde çizilir
+let katexLoad = null;
+function needKatex() {
+  return katexLoad ||= new Promise((ok, no) => {
+    const css = el("link"), js = el("script");
+    css.rel = "stylesheet"; css.href = "katex.css"; js.src = "katex.js";
+    let left = 2; const one = () => { if (!--left) ok(); };
+    css.onload = js.onload = one; css.onerror = js.onerror = no;
+    document.head.append(css, js);
+  }).then(() => {
+    const end = nearEnd();
+    for (const n of document.querySelectorAll(".tex.wait")) drawTex(n, n.tex, n.classList.contains("big"));
+    if (end) toEnd();
+  }, () => { katexLoad = null; });
+}
+const drawn = new Map(); // cevap yazılırken aynı formül her karede baştan hesaplanmasın
+function drawTex(node, tex, big) {
+  const key = (big ? "1" : "0") + tex;
+  let made = drawn.get(key);
+  if (!made) {
+    made = el("span");
+    // Türkçe ondalık virgülün ardına boşluk girmesin (3,14), satırlara numara konmasın
+    const src = tex.replace(/\n\s*\n/g, "\n").replace(/\\(begin|end)\{(align|gather|equation|alignat)\}/g, "\\$1{$2*}").replace(/(?<![\d,])(\d+),(\d+)(?![\d,])/g, "$1{,}$2");
+    try { window.katex.render(src, made, { displayMode: big, throwOnError: true, strict: "ignore", maxSize: 20, maxExpand: 300 }); }
+    catch { made.textContent = formula(tex); } // yazımı bozuk formül düz yazı kalır
+    if (drawn.size > 300) drawn.clear();
+    drawn.set(key, made);
+  }
+  node.classList.remove("wait");
+  node.replaceChildren(...made.cloneNode(true).childNodes);
+}
+function texNode({ tex, big }) {
+  const n = el("span", big ? "tex big" : "tex");
+  if (window.katex) drawTex(n, tex, big);
+  else { n.tex = tex; n.classList.add("wait"); n.textContent = formula(tex); needKatex(); }
+  return n;
+}
+// Formüller satırlara bölünmeden önce metinden çıkarılır, yerlerine \uE000sıra\uE001 konur
+let held = [];
+function lift(text) {
+  held = [];
+  return eachMath(text.replace(/[\uE000\uE001]/g, ""), (tex, big) => `\uE000${held.push({ tex: tex.trim(), big: big || /\\begin\{(?:align|gather|equation|split|cases|array)/.test(tex) }) - 1}\uE001`);
+}
+function words(parent, text) {
+  text.split(/\uE000(\d+)\uE001/).forEach((t, i) => { if (i % 2) parent.append(texNode(held[t])); else if (t) parent.append(t); });
+}
+// Ayrı satırdaki formül zaten satır atlatır, ardına bir de boş satır eklenmez
+const newline = (e) => { if (!e.lastChild?.classList?.contains("big")) e.append(el("br")); };
 
 function inline(parent, text) {
   const re = /`([^`\n]+)`|\*\*([^\n]+?)\*\*|\[([^\]\n]+)\]\((https:\/\/[^\s)]+)\)|(?<![\p{L}\p{N}*])\*([^\s*][^*\n]*?)\*(?![\p{L}\p{N}*])/gu;
   let at = 0, m;
   while ((m = re.exec(text))) {
-    parent.append(text.slice(at, m.index));
+    words(parent, text.slice(at, m.index));
     const next = re.lastIndex;
     if (m[1]) parent.append(el("code", "", m[1]));
     else if (m[2] || m[5]) { const e = el(m[2] ? "strong" : "em"); inline(e, m[2] || m[5]); parent.append(e); }
@@ -290,7 +346,7 @@ function inline(parent, text) {
     }
     at = re.lastIndex = next;
   }
-  parent.append(text.slice(at));
+  words(parent, text.slice(at));
 }
 
 const cells = (line) => line.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
@@ -299,7 +355,7 @@ const isRule = (line) => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.tes
 function render(box, text, from = 0) {
   while (box.childNodes.length > from) box.lastChild.remove();
   let p = null, lists = [], pre = null, body = null, quote = null; // lists: iç içe listeler, [{node, indent}]
-  const lines = maths(text).split("\n");
+  const lines = lift(text).split("\n");
   const reset = () => { p = body = quote = null; lists = []; };
   for (let n = 0; n < lines.length; n++) {
     const line = lines[n];
@@ -325,7 +381,7 @@ function render(box, text, from = 0) {
     } else if (h) {
       reset(); const e = el("h3"); inline(e, h[1]); box.append(e);
     } else if (q) {
-      if (!quote) { reset(); quote = el("blockquote"); box.append(quote); } else quote.append(el("br"));
+      if (!quote) { reset(); quote = el("blockquote"); box.append(quote); } else newline(quote);
       inline(quote, q[1]);
     } else if (li) {
       p = body = quote = null;
@@ -340,13 +396,20 @@ function render(box, text, from = 0) {
       }
       const e = el("li"); inline(e, li[3]); top.node.append(e);
     } else if (lists.length && /^\s{2,}/.test(line)) { // madde altındaki devam satırı
-      const e = lists.at(-1).node.lastChild; e.append(el("br")); inline(e, line.trim());
+      const e = lists.at(-1).node.lastChild; newline(e); inline(e, line.trim());
     } else {
       lists = []; body = quote = null;
-      if (p) p.append(el("br")); else { p = el("p"); box.append(p); }
+      if (p) newline(p); else { p = el("p"); box.append(p); }
       inline(p, line);
     }
   }
+}
+
+// Yazılmakta olan, henüz kapanmamış formülün başladığı yer (yoksa 0 döner)
+function openMath(t) {
+  const rest = t.replace(MATH, (all) => "\uE000".repeat(all.length)); // bitenler aynı uzunlukta örtülür
+  const at = rest.search(/\$\$|\\\[|\\\(|\\begin\{|\\[a-z]*$|\$(?!\s)[^$\n]*[\\^_][^$\n]*$/);
+  return at < 0 ? 0 : at + 1;
 }
 
 // Cevap yazılırken bitmiş paragraflara dokunulmaz, yalnızca süren bölüm yeniden çizilir.
@@ -355,7 +418,7 @@ function renderLive(box, text, st) {
   let cutAt = text.lastIndexOf("\n\n");
   while (cutAt > st.at) {
     const next = text[cutAt + 2];
-    if (next && !/[\s\-*•\d`>|]/.test(next) && (text.slice(st.at, cutAt).match(/^\s*```/gm) || []).length % 2 === 0) {
+    if (next && !/[\s\-*•\d`>|]/.test(next) && (text.slice(st.at, cutAt).match(/^\s*```/gm) || []).length % 2 === 0 && !openMath(text.slice(st.at, cutAt))) {
       render(box, text.slice(st.at, cutAt), st.nodes);
       st.at = cutAt + 2; st.nodes = box.childNodes.length;
       break;
@@ -476,6 +539,7 @@ function saveButton(label, job) {
 // Yazılmakta olan cevabın ekrandaki kısmı. Kapanmamış ** işareti görünmesin diye geçici olarak kapatılır.
 function liveText(m) {
   let t = running?.msg === m ? m.text.slice(0, running.shown) : m.text;
+  const open = openMath(t); if (open > 1) t = t.slice(0, open - 1).trimEnd(); // yarım formül ham hâliyle görünmesin
   if ((t.slice(t.lastIndexOf("\n") + 1).match(/\*\*/g) || []).length % 2) t = /\*\*\s*$/.test(t) ? t.replace(/\*\*\s*$/, "") : t.trimEnd() + "**";
   return t;
 }
@@ -549,7 +613,7 @@ function drawChat() {
       const row = el("div", "mine");
       const sent = el("div", "sent");
       if (m.photos) sent.append(photoRow(m.photos));
-      if (m.text) sent.append(el("div", "me", m.text));
+      if (m.text) { const me = el("div", "me"); words(me, lift(m.text)); sent.append(me); }
       row.append(sent);
       if (i >= msgs.length - 2) { // yalnızca son soru düzenlenebilir
         const b = el("button", "icon"); b.type = "button"; b.append(icon("i-edit")); b.setAttribute("aria-label", "Mesajı düzenle");
