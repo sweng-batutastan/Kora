@@ -1,7 +1,7 @@
 // Uygulama kabuğunu saklar, böylece internet yokken de açılır.
 // Önce ağdan dener, olmazsa saklanan kopyayı kullanır. Sohbet istekleri saklanmaz.
-const CACHE = "kora-site-v25";
-const FILES = ["uygulama.html", "style.css", "app.js", "glass.js", "pick.js", "code.js", "run.html", "config.js", "katex.js", "katex.css", "figtree.woff2", "figtree-ext.woff2", "manifest.webmanifest", "icon-192.png"];
+const CACHE = "kora-site-v26";
+const FILES = ["uygulama.html", "style.css", "app.js", "glass.js", "pick.js", "voice.js", "mic.js", "code.js", "run.html", "config.js", "katex.js", "katex.css", "figtree.woff2", "figtree-ext.woff2", "manifest.webmanifest", "icon-192.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));

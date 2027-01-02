@@ -266,16 +266,18 @@ const wrap = (t) => (/^[\p{L}\p{N}.,]+$/u.test(t) ? t : `(${t})`);
 function formula(t) {
   if (t.includes("\\begin")) return t; // matris gibi düz yazıya sığmayanlar LaTeX olarak kalır
   t = t.replace(/([\^_])\{(\w)\}/g, "$1$2");
-  for (let i = 0; i < 4; i++) t = t.replace(/\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, (_, a, b) => `${wrap(a)}/${wrap(b)}`).replace(/\\sqrt\s*\{([^{}]*)\}/g, (_, a) => "√" + wrap(a)).replace(/\\(?:text|mathrm|mathbf|operatorname|ce)\s*\{([^{}]*)\}/g, "$1");
+  for (let i = 0; i < 4; i++) t = t.replace(/\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}(\s*[A-Za-z(])?/g, (_, a, b, next) => (next ? `(${wrap(a)}/${wrap(b)})${next}` : `${wrap(a)}/${wrap(b)}`)).replace(/\\sqrt\s*\{([^{}]*)\}/g, (_, a) => "√" + wrap(a)).replace(/\\(?:text|mathrm|mathbf|operatorname|ce)\s*\{([^{}]*)\}/g, "$1").replace(/\\xrightarrow\s*\{([^{}]*)\}/g, "—$1→");
   return t.replace(/\^\{?\\circ\}?/g, "°").replace(/\\(?:left|right)\b/g, "").replace(/\\([A-Za-z]+)/g, (_, w) => (own(SIGNS, w) ? SIGNS[w] : w)).replace(/\\[,;:! ]/g, " ")
     .replace(/\^(?:\{([^{}]*)\}|(\S))/g, small(UP, "^")).replace(/_(?:\{([^{}]*)\}|(\S))/g, small(LOW, "_")).replace(/\\([{}%$])/g, "$1").trim();
 }
 // Metindeki her formül için fn(latex, ayrı satırda mı) çağırır, kod kutularına dokunmaz
-const MATH = /(```[\s\S]*?(?:```|$)|`[^`\n]*`)|\\\$|\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|(\\begin\{(equation|align|aligned|alignat|gather|split|cases|array|[bpvBV]?matrix)\*?\}[\s\S]*?\\end\{\6\*?\})|\$(?!\s)((?:\\.|[^$\n\\])+?)(?<!\s)\$(?!\d)/g;
+const MATH = /(```[\s\S]*?(?:```|$)|`[^`\n]*`)|\\\$|\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|(\\begin\{(equation|align|aligned|alignat|gather|split|cases|array|[bpvBV]?matrix)\*?\}[\s\S]*?\\end\{\6\*?\})|\$(?!\s)((?:\\.|[^$\n\\])+?)(?<!\s)\$(?!\d)|\\(times|cdot|div|pm|approx|leq|geq|neq|rightarrow)(?![A-Za-z])/g;
 // Para tutarı ("$5 ve 10$") formül sanılmasın: içinde LaTeX işareti yoksa ve düz sözcük varsa formül değildir
 const isMath = (t) => /[\\^_=]/.test(t) || !/\s/.test(t) || !/(?:^|[^\p{L}])\p{L}{2,}/u.test(t) || /^[^\d].*[-+*/<>]/.test(t);
-const eachMath = (t, fn) => (/[$\\]/.test(t) ? t.replace(MATH, (all, code, a, b, c, env, _, d) => {
+// Dolar arasına alınmamış tek komut (15 \times 2) yalnızca işarete çevrilir
+const eachMath = (t, fn) => (/[$\\]/.test(t) ? t.replace(MATH, (all, code, a, b, c, env, _, d, sign) => {
   if (code) return code;
+  if (sign) return SIGNS[sign];
   if (all === "\\$") return "$";
   if (d != null) return isMath(d) ? fn(d, false, all) : all;
   return c != null ? fn(c, false, all) : fn(a ?? b ?? env, true, all);
@@ -666,10 +668,13 @@ function drawList() {
   $("chats").replaceChildren(...(items.length || !find ? items : [el("li", "when", "Bulunamadı")]));
 }
 
+let canTalk = false; // voice.js yüklenince açılır
 function drawSend() {
   document.body.classList.toggle("busy", !!running);
-  $("send").disabled = !running && (loading > 0 || (!$("input").value.trim() && !shots.length));
-  $("send").setAttribute("aria-label", running ? "Durdur" : "Gönder");
+  const empty = !$("input").value.trim() && !shots.length, talk = canTalk && !running && !loading && empty && !editing; // boş kutuda gönder düğmesi sesli konuşmayı açar
+  document.body.classList.toggle("talk", talk); document.body.classList.toggle("typed", !empty || !!running);
+  $("send").disabled = !running && !talk && (loading > 0 || empty);
+  $("send").setAttribute("aria-label", running ? "Durdur" : talk ? "Sesli konuş" : "Gönder");
 }
 
 /* ---------- iOS tarzı geçişler ---------- */
@@ -909,7 +914,7 @@ input.addEventListener("keydown", (e) => {
   // Bilgisayarda Enter gönderir, Shift+Enter alt satıra geçer. Telefonda Enter alt satırdır.
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing && matchMedia("(pointer:fine)").matches) { e.preventDefault(); if (!running) submit(input.value); }
 });
-$("form").addEventListener("submit", (e) => { e.preventDefault(); if (running) running.ctrl.abort(); else submit(input.value); });
+$("form").addEventListener("submit", (e) => { e.preventDefault(); if (running) running.ctrl.abort(); else if (document.body.classList.contains("talk")) { closeMenu(); hush(); input.blur(); window.KoraVoice.show(); } else submit(input.value); });
 $("ideas").append(...IDEAS.map((t) => { const b = el("button", "", t); b.type = "button"; b.addEventListener("click", () => { input.value = t; save("draft", t); grow(); drawSend(); input.focus(); }); return b; }));
 
 /* ---------- Sohbetin adını değiştirme ve arama ---------- */
@@ -1000,7 +1005,7 @@ const openSettings = () => { closeMenu(); if (!settingsOpen()) swap(() => { setS
 const closeSettings = () => { if (settingsOpen()) showChat(current); };
 $("open-settings").addEventListener("click", openSettings);
 $("close-settings").addEventListener("click", closeSettings);
-addEventListener("keydown", (e) => { if (e.key === "Escape") { if (window.KoraCode.hide() || window.KoraPick?.hide()) return; closeMenu(); if (editing) setEdit(false); else closeSettings(); } });
+addEventListener("keydown", (e) => { if (e.key === "Escape") { if (window.KoraVoice?.hide() || window.KoraCode.hide() || window.KoraPick?.hide()) return; closeMenu(); if (editing) setEdit(false); else closeSettings(); } });
 const resetWipe = () => { $("wipe").dataset.sure = ""; $("wipe").textContent = "Bütün sohbetleri sil"; };
 $("wipe").addEventListener("click", () => {
   if (!$("wipe").dataset.sure) { $("wipe").dataset.sure = "1"; $("wipe").textContent = "Emin misin? Silmek için tekrar bas"; return; }
@@ -1055,8 +1060,9 @@ const setTheme = (t) => {
 };
 // Telefonun üst çubuğu da seçilen görünüme uyar
 const night = matchMedia("(prefers-color-scheme: dark)"), metas = [...document.querySelectorAll("meta[name=theme-color]")].map((m) => [m, m.content]);
+let forceDark = false; // sesli konuşma ekranı her zaman siyahtır
 const bars = () => {
-  const t = document.documentElement.dataset.theme, dark = t ? t === "dark" : night.matches;
+  const t = forceDark ? "dark" : document.documentElement.dataset.theme, dark = t ? t === "dark" : night.matches;
   for (const [m, own] of metas) m.content = t ? (dark ? "#000000" : "#dfdfe0") : own;
   try { APK?.bars(dark); } catch { /* eski APK */ }
 };
@@ -1117,6 +1123,57 @@ function drawFacts() {
 }
 drawFacts();
 
+/* ---------- Ses: ekranı ve ses akışı voice.js içinde ---------- */
+window.KoraTalk = {
+  demo: DEMO, tap, hush, note: photoNote,
+  bars: (on) => { forceDark = on; bars(); },
+  awake: (on) => { try { APK?.awake?.(on); } catch { /* eski APK */ } }, // konuşurken ekran kapanmasın
+  ready: () => { canTalk = window.KoraVoice.ready(); drawSend(); },
+  // Tek kullanımlık giriş kodunu alır. deneme: kaçıncı ses modeli
+  async start(deneme) {
+    const { eskiler, ...own } = personal({ msgs: [] }), msgs = (current?.msgs || []).filter((m) => m.text).slice(-HISTORY).map((m) => ({ role: m.role, content: m.text.slice(0, 700) }));
+    let res;
+    try { res = await serverCall(() => ({ body: JSON.stringify({ sesli: true, deneme, messages: msgs, ...own }), type: "application/json" })); }
+    catch (e) { throw e instanceof KoraError ? e : new KoraError("Bağlantı kurulamadı. Tekrar dene."); }
+    const j = await res.json().catch(() => null);
+    if (res.ok && j?.kod) return j;
+    const e = new KoraError(res.status === 400 ? "Sesli konuşma için sunucudaki kodun yenilenmesi gerekiyor." : j?.error || "Sesli konuşma şu an açılamadı."); e.next = !!j?.neden; throw e;
+  },
+  // Konuşulanlar sohbete yazı olarak eklenir
+  add(mine, hers, { links, kept } = {}) {
+    mine = mine.replace(/\bCora\b/g, "Kora"); hers = hers.replace(/\bCora\b/g, "Kora");
+    if (!current) { current = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), title: titleOf(mine === "(Sesli mesaj)" ? hers : mine), at: 0, msgs: [] }; chats.push(current); }
+    current.msgs.push({ role: "user", text: mine.slice(0, 8000) }, { role: "assistant", text: hers, ...(links?.length ? { links: links.slice(0, 6) } : {}), ...(kept ? { kept } : {}) }); current.at = Date.now(); saveChats();
+  },
+  async search(sorgu) {
+    const res = await serverCall(() => ({ body: JSON.stringify({ sesliArama: sorgu }), type: "application/json" }));
+    if (!res.ok) throw new Error(); return res.json();
+  },
+  keep(t) {
+    t = t.replace(/\s+/g, " ").trim().slice(0, 160);
+    if (!remembers() || t.length < 3 || /\d[\d\s().-]{6,}\d|@|şifre|sifre|parola|password/i.test(t)) return null;
+    if (!facts.some((x) => same(x) === same(t))) { facts.push(t); facts = facts.slice(-MAX_FACTS); saveFacts(); }
+    return t;
+  },
+  done: () => drawChat(),
+  async write(wav, signal) {
+    if (DEMO) throw new KoraError("Deneme modunda sesle yazılamıyor");
+    let res;
+    try { res = await serverCall(() => ({ body: wav, type: "audio/wav" }), signal); } catch (e) { throw e instanceof KoraError ? e : new KoraError("Bağlantı kurulamadı"); }
+    const j = await res.json().catch(() => null);
+    if (!res.ok || typeof j?.metin !== "string") throw new KoraError(j?.error || "Ses yazıya çevrilemedi");
+    return j.metin.replace(/\bCora\b/g, "Kora");
+  },
+  put(t) { const v = input.value.trimEnd(); input.value = (v ? v + " " + t : t).slice(0, 8000); if (!editing) save("draft", input.value); grow(); drawSend(); glow(); tap(); },
+};
+async function serverCall(make, signal) {
+  const send = async () => { const { body, type } = make(); return fetch(URL_BASE + "/functions/v1/chat", { method: "POST", headers: { "content-type": type, apikey: KEY, authorization: "Bearer " + (await token()) }, body, signal }); };
+  const res = await send();
+  if (res.status !== 401) return res;
+  if (session?.user) session.exp = 0; else session = null; // oturum sunucuda silinmiş olabilir, bir kez yenile
+  return send();
+}
+
 /* ---------- Telefona ekleme ---------- */
 const IN_APK = location.hostname === "appassets.androidplatform.net";
 const INSTALLED = IN_APK || navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
@@ -1169,6 +1226,7 @@ if (vv) {
 
 // Android geri tuşu: önce açık menüyü ya da ayarları kapatır
 window.koraBack = () => {
+  if (window.KoraVoice?.hide()) return true;
   if (window.KoraCode.hide()) return true;
   if (window.KoraPick?.hide()) return true;
   if (document.body.classList.contains("menu")) { closeMenu(); return true; }

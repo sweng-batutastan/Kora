@@ -5,7 +5,7 @@
 <title>Kora</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="description" content="Kora, yapay zekâ sohbet asistanı.">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; font-src 'self' data:; connect-src 'self' https://*.supabase.co; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; font-src 'self' data:; connect-src 'self' https://*.supabase.co wss://generativelanguage.googleapis.com; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="theme-color" content="#dfdfe0" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -38,6 +38,9 @@
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
   <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></symbol>
   <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></symbol>
+  <symbol id="i-mic-off" viewBox="0 0 24 24"><path d="M15 10V6.500a3 3 0 0 0-5.800-1M9 9.500v2a3 3 0 0 0 4.500 2.600M5.500 11.500a6.500 6.500 0 0 0 10.300 5.300M18.300 13a6.500 6.500 0 0 0 .2-1.500M12 18v3M4.500 4.500l15 15"/></symbol>
+  <symbol id="i-talk" viewBox="0 0 24 24"><path d="M5 10v4M9.700 6v12M14.300 8.500v7M19 10.500v3"/></symbol>
   <symbol id="i-gear" viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></symbol>
 </defs></svg>
 
@@ -73,8 +76,10 @@
         <button type="button" class="icon" id="add-photo" aria-label="Fotoğraf ekle"><svg class="i" aria-hidden="true"><use href="#i-photo"/></svg></button>
         <input type="file" id="files" accept="image/*" multiple hidden>
         <textarea id="input" rows="1" maxlength="8000" aria-label="Mesaj" enterkeyhint="send"></textarea>
+        <button type="button" class="icon" id="mic" aria-label="Sesle yaz"><svg class="i" aria-hidden="true"><use href="#i-mic"/></svg></button>
         <button type="button" id="model" aria-haspopup="dialog"><span></span><svg class="i" aria-hidden="true"><use href="#i-chev"/></svg></button>
-        <button id="send" aria-label="Gönder" disabled><svg class="i" aria-hidden="true"><use href="#i-send"/></svg><span class="stop" aria-hidden="true"></span></button>
+        <button id="send" aria-label="Gönder" disabled><svg class="i" aria-hidden="true"><use href="#i-send"/></svg><svg class="i wave" aria-hidden="true"><use href="#i-talk"/></svg><span class="stop" aria-hidden="true"></span></button>
+        <div id="dictate" role="group" aria-label="Sesle yazma" hidden><button type="button" class="icon" id="dict-no" aria-label="Vazgeç"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button><div id="dict-dots" aria-hidden="true"></div><span id="dict-time" role="timer"></span><button type="button" id="dict-ok" aria-label="Yazıya çevir"><svg class="i" aria-hidden="true"><use href="#i-ok"/></svg></button></div>
       </div>
     </form>
 
@@ -107,7 +112,7 @@
       <label class="line switch"><span>Hareketli arka plan</span><input type="checkbox" role="switch" id="motion"></label>
       <div id="install" class="line" hidden><p id="install-text"></p><button type="button" class="text" id="install-btn" hidden>Uygulamayı yükle</button></div>
       <button type="button" class="line danger" id="wipe">Bütün sohbetleri sil</button>
-      <p class="fine">Sohbetlerin ve bellek bu cihazda durur. Mesajların, talimatın ve bellekten gerekenler cevap için yapay zekâ servisine gider. Kora gerek görürse internette arar, arama sorusu da arama servisine gider. Eklediğin fotoğraflar da yapay zekâ servisine gider. Görsel istersen tarifi çizim servisine gider. Giriş yaparsan adın, e-postan ve profil bilgilerin Kora'nın sunucusundaki hesabında durur, hesabını silince silinir. Özel bilgilerini yazma, özel fotoğraflarını ekleme. <span id="ver">Sürüm 0.25</span></p>
+      <p class="fine">Sohbetlerin ve bellek bu cihazda durur. Mesajların, talimatın ve bellekten gerekenler cevap için yapay zekâ servisine gider. Kora gerek görürse internette arar, arama sorusu da arama servisine gider. Eklediğin fotoğraflar da yapay zekâ servisine gider. Sesli konuşurken ve sesle yazarken sesin yapay zekâ servisine gider, Kora ses kaydını saklamaz, konuşmanın yazısı sohbetlerine eklenir. Görsel istersen tarifi çizim servisine gider. Giriş yaparsan adın, e-postan ve profil bilgilerin Kora'nın sunucusundaki hesabında durur, hesabını silince silinir. Özel bilgilerini yazma, özel fotoğraflarını ekleme. <span id="ver">Sürüm 0.26</span></p>
     </section>
   </main>
 </div>
@@ -116,6 +121,15 @@
   <canvas aria-hidden="true"></canvas>
   <button type="button" class="icon" id="pick-close" aria-label="Kapat"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
   <div class="low"><div class="texts" aria-live="polite"></div><div class="go"><button type="button" id="use"></button><div class="marks"></div></div></div>
+</section>
+
+<section id="talk" role="dialog" aria-modal="true" aria-label="Sesli konuşma" hidden>
+  <canvas aria-hidden="true"></canvas><i id="talk-tint"></i>
+  <div class="talk-low">
+    <p id="talk-words"></p><p id="talk-state" role="status"></p>
+    <button type="button" id="talk-again" hidden>Tekrar dene</button>
+    <div class="talk-keys"><button type="button" id="talk-mute" aria-pressed="false" aria-label="Mikrofonu kapat"><svg class="i" aria-hidden="true"><use href="#i-mic"/></svg></button><button type="button" id="talk-end" aria-label="Konuşmayı bitir"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+  </div>
 </section>
 
 <section id="run" role="dialog" aria-modal="true" aria-label="Önizleme" hidden>
@@ -129,5 +143,6 @@
 <script src="app.js"></script>
 <script src="glass.js"></script>
 <script src="pick.js"></script>
+<script src="voice.js"></script>
 </body>
 </html>

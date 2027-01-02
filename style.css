@@ -214,3 +214,23 @@ output{color:var(--mid);font-variant-numeric:tabular-nums}
 }
 @media(prefers-reduced-motion:no-preference){.live ::after{animation:blink 1.06s steps(1) infinite}@keyframes blink{50%{opacity:0}}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* Ses: boş kutuda gönder düğmesi sesli konuşmayı açar, yanındaki mikrofon sesle yazar */
+#mic{width:40px;height:40px;color:var(--mid)}#send .wave{transform:scale(.3);opacity:0}.talk #send .i{transform:scale(.3);opacity:0}.talk #send .wave{transform:none;opacity:1;stroke-width:2}
+@media(max-width:899px){.typed #mic{display:none}}
+.box.rec>:not(#dictate){visibility:hidden}
+#dictate{position:absolute;inset:auto 4px 4px;height:40px;display:flex;align-items:center;gap:8px}#dictate .icon{width:40px;height:40px;color:var(--mid)}
+#dict-dots{flex:1;height:32px;display:flex;align-items:center;justify-content:space-between;overflow:hidden}#dict-dots i{width:3px;height:4px;flex:none;border-radius:2px;background:currentColor;transition:transform .09s linear}
+#dict-time{font-size:15px;color:var(--mid);font-variant-numeric:tabular-nums}
+#dict-ok{width:40px;height:40px;flex:none;border-radius:50%;display:grid;place-items:center;background:var(--accent);color:var(--on)}
+#dictate.busy #dict-dots{opacity:.35}#dictate.busy #dict-ok{visibility:hidden}
+#talk{position:fixed;inset:0;z-index:5;background:#000;color:#f5f5f7;user-select:none;-webkit-user-select:none;will-change:clip-path}
+#talk canvas{position:absolute;inset:0;width:100%;height:100%}#talk-tint{display:none;color:var(--accent)}[data-accent=mono] #talk-tint{color:#fff}
+.talk-low{position:absolute;inset:auto 0 0;display:flex;flex-direction:column;align-items:center;text-align:center;padding:0 24px calc(28px + env(safe-area-inset-bottom));pointer-events:none}.talk-low button{pointer-events:auto}
+#talk-words{min-height:96px;max-width:30em;display:flex;align-items:flex-end;justify-content:center;font-size:20px;line-height:1.4;text-wrap:balance}#talk-words.mine{color:#a1a1a6}
+#talk-state{margin-top:16px;min-height:24px;font-size:16px;color:#a1a1a6;max-width:32em}
+#talk-again{margin-top:12px;min-height:44px;padding:0 20px;border-radius:22px;background:#f5f5f7;color:#000;font-weight:600}
+.talk-keys{display:flex;gap:40px;margin-top:28px}.talk-keys button{width:64px;height:64px;border-radius:50%;display:grid;place-items:center;background:rgba(150,154,168,.24);transition:transform .15s,background-color .2s,color .2s}.talk-keys button:active{transform:scale(.94)}.talk-keys .i{width:26px;height:26px}
+#talk-mute[aria-pressed=true]{background:#f5f5f7;color:#000}#talk :focus-visible{outline-color:#f5f5f7}
+@media(max-height:480px) and (orientation:landscape){.talk-low{left:50%;top:0;justify-content:center;padding-bottom:0}#talk-words{min-height:84px;font-size:18px}.talk-keys{margin-top:16px}}
+@media(min-height:900px) and (min-width:700px){#talk-words{font-size:24px}}
